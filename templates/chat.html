@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Intelligent AI Chatbot</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+
+    <!-- Markdown formatting -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <!-- Sanitize generated HTML for safer rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+
+    <style>
+        .image-preview-container {
+            margin: 0 0 12px 12px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .image-preview-card {
+            position: relative;
+            width: 86px;
+            height: 86px;
+            border: 1px solid #555;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #222;
+        }
+
+        .image-preview-card img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .remove-image-btn {
+            position: absolute;
+            top: 3px;
+            right: 3px;
+            width: 22px;
+            height: 22px;
+            border: 0;
+            border-radius: 50%;
+            background: rgba(0,0,0,.8);
+            color: white;
+            cursor: pointer;
+            font-size: 17px;
+            line-height: 20px;
+        }
+
+        .image-file-name {
+            color: #aaa;
+            font-size: 12px;
+            overflow-wrap: anywhere;
+        }
+
+        .attach-image-btn {
+            flex: 0 0 auto;
+            width: 38px;
+            height: 38px;
+            border: 1px solid #555;
+            border-radius: 50%;
+            background: #303030;
+            color: white;
+            cursor: pointer;
+            font-size: 24px;
+            line-height: 1;
+        }
+
+        .attach-image-btn:hover,
+        .remove-image-btn:hover {
+            opacity: .8;
+        }
+
+        .user-message {
+            overflow-wrap: anywhere;
+        }
+
+        .user-message-image {
+            display: block;
+            max-width: min(280px, 100%);
+            max-height: 260px;
+            margin-top: 10px;
+            border-radius: 12px;
+            object-fit: contain;
+        }
+    </style>
+
+</head>
+
+<body>
+
+<div class="app-container">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+
+        <div class="sidebar-header">
+            <h2>AI Chatbot</h2>
+        </div>
+
+        <button class="new-chat-btn" onclick="newChat()">
+            + New Chat
+        </button>
+
+        <div class="history-section">
+            <h3>Chat History</h3>
+
+            <div id="chat-history">
+                <p class="history-empty">No conversations yet</p>
+            </div>
+        </div>
+
+        <div class="sidebar-footer">
+            Intelligent AI Assistant
+        </div>
+
+    </aside>
+
+
+    <!-- Main Chat Area -->
+    <main class="chat-container">
+
+        <header class="chat-header">
+            <h2>Intelligent AI Assistant</h2>
+            <span>Powered by AI</span>
+        </header>
+
+        <section class="chat-messages" id="chat-messages">
+
+            <div class="welcome-message">
+                <h1>How can I help you today?</h1>
+                <p>Ask me anything. I'm here to help!</p>
+            </div>
+
+        </section>
+
+
+        <!-- Message Input -->
+        <footer class="chat-input-area">
+
+            <div id="image-preview-container"
+                 class="image-preview-container"
+                 style="display: none;">
+
+                <div class="image-preview-card">
+
+                    <img id="image-preview"
+                         src=""
+                         alt="Selected image preview">
+
+                    <button type="button"
+                            id="remove-image-btn"
+                            class="remove-image-btn"
+                            title="Remove image">
+                        ×
+                    </button>
+
+                </div>
+
+                <span id="image-file-name"
+                      class="image-file-name"></span>
+
+            </div>
+
+
+            <div class="input-wrapper">
+
+                <button type="button"
+                        id="attach-image-btn"
+                        class="attach-image-btn"
+                        title="Attach an image"
+                        aria-label="Attach an image">
+                    +
+                </button>
+
+                <input
+                    type="file"
+                    id="image-input"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    hidden
+                >
+
+                <input
+                    type="text"
+                    id="user-input"
+                    placeholder="Message your AI assistant..."
+                    autocomplete="off"
+                >
+
+                <button id="send-btn" onclick="sendMessage()">
+                    Send
+                </button>
+
+            </div>
+
+            <p class="input-note">
+                AI-generated responses may sometimes be inaccurate.
+                Images up to 10 MB.
+            </p>
+
+        </footer>
+
+    </main>
+
+</div>
+
+
+<!-- Rename / Delete Modal -->
+<div id="action-modal" class="modal-overlay">
+
+    <div class="modal-box">
+
+        <h3 id="modal-title">Rename Conversation</h3>
+
+        <p id="modal-description">
+            Enter a new conversation title.
+        </p>
+
+        <input
+            type="text"
+            id="modal-input"
+            placeholder="Conversation title"
+            maxlength="255"
+        >
+
+        <div class="modal-buttons">
+
+            <button
+                class="modal-cancel-btn"
+                onclick="closeModal()">
+                Cancel
+            </button>
+
+            <button
+                class="modal-confirm-btn"
+                id="modal-confirm-btn"
+                onclick="confirmModalAction()">
+                Save
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<script>
+
+let currentConversationId = null;
+let selectedConversationId = null;
+let modalAction = null;
+
+
+// ======================================
+// MARKDOWN HELPER
+// ======================================
+
+function formatAIResponse(content) {
+
+    if (
+        typeof marked === "undefined" ||
+        typeof DOMPurify === "undefined"
+    ) {
+        return null;
+    }
+
+    const rawHTML = marked.parse(content);
+
+    return DOMPurify.sanitize(rawHTML);
+
+}
+
+
+// ======================================
+// CREATE MESSAGE ELEMENT
+// ======================================
+
+function createMessageElement(role, content, imageUrl = null) {
+
+    const messageWrapper = document.createElement("div");
+
+    if (role === "user") {
+
+        messageWrapper.className = "user-message";
+
+        const textElement = document.createElement("div");
+
+        textElement.textContent = content || "";
+
+        messageWrapper.appendChild(textElement);
+
+        if (imageUrl) {
+
+            const imageElement = document.createElement("img");
+
+            imageElement.src = imageUrl;
+            imageElement.alt = "Uploaded image";
+            imageElement.className = "user-message-image";
+
+            messageWrapper.appendChild(imageElement);
+
+        }
+
+        return messageWrapper;
+
+    }
+
+
+    // AI message container
+    const aiContainer = document.createElement("div");
+
+    aiContainer.className = "ai-message-container";
+
+
+    // AI response content
+    const aiContent = document.createElement("div");
+
+    aiContent.className = "ai-message markdown-content";
+
+    const formattedContent = formatAIResponse(content);
+
+    if (formattedContent !== null) {
+
+        aiContent.innerHTML = formattedContent;
+
+    } else {
+
+        aiContent.textContent = content;
+
+    }
+
+
+    // Copy response button
+    const copyButton = document.createElement("button");
+
+    copyButton.className = "copy-response-btn";
+    copyButton.textContent = "Copy";
+    copyButton.title = "Copy AI response";
+
+    copyButton.onclick = async function() {
+
+        try {
+
+            await copyText(content);
+
+            copyButton.textContent = "Copied!";
+
+            setTimeout(() => {
+
+                copyButton.textContent = "Copy";
+
+            }, 1500);
+
+        } catch (error) {
+
+            console.error("Copy error:", error);
+
+            copyButton.textContent = "Copy failed";
+
+        }
+
+    };
+
+
+    aiContainer.appendChild(aiContent);
+    aiContainer.appendChild(copyButton);
+
+    return aiContainer;
+
+}
+
+
+// ======================================
+// COPY TEXT
+// ======================================
+
+async function copyText(text) {
+
+    if (navigator.clipboard && window.isSecureContext) {
+
+        await navigator.clipboard.writeText(text);
+
+        return;
+
+    }
+
+    // Fallback for browsers without Clipboard API
+    const temporaryInput = document.createElement("textarea");
+
+    temporaryInput.value = text;
+
+    temporaryInput.style.position = "fixed";
+    temporaryInput.style.opacity = "0";
+
+    document.body.appendChild(temporaryInput);
+
+    temporaryInput.select();
+
+    const copied = document.execCommand("copy");
+
+    temporaryInput.remove();
+
+    if (!copied) {
+
+        throw new Error("Unable to copy text.");
+
+    }
+
+}
+
+
+// ======================================
+// SHOW WELCOME SCREEN
+// ======================================
+
+function showWelcomeMessage() {
+
+    document.getElementById("chat-messages").innerHTML = `
+        <div class="welcome-message">
+            <h1>How can I help you today?</h1>
+            <p>Ask me anything. I'm here to help!</p>
+        </div>
+    `;
+
+}
+
+
+// ======================================
+// LOAD CONVERSATION HISTORY
+// ======================================
+
+async function loadConversations() {
+
+    const historyContainer =
+        document.getElementById("chat-history");
+
+    try {
+
+        const response = await fetch("/conversations");
+
+        if (!response.ok) {
+
+            throw new Error("Unable to load conversations.");
+
+        }
+
+        const conversations = await response.json();
+
+        historyContainer.innerHTML = "";
+
+        if (conversations.length === 0) {
+
+            historyContainer.innerHTML =
+                '<p class="history-empty">No conversations yet</p>';
+
+            return;
+
+        }
+
+        conversations.forEach(conversation => {
+
+            const conversationItem =
+                document.createElement("div");
+
+            conversationItem.className = "history-item";
+
+            if (
+                Number(conversation.conversation_id) ===
+                Number(currentConversationId)
+            ) {
+
+                conversationItem.classList.add("active");
+
+            }
+
+
+            // Conversation title
+            const titleButton =
+                document.createElement("button");
+
+            titleButton.className = "history-title";
+
+            titleButton.textContent =
+                conversation.conversation_title || "New Chat";
+
+            titleButton.title = titleButton.textContent;
+
+            titleButton.onclick = function() {
+
+                openConversation(
+                    conversation.conversation_id
+                );
+
+            };
+
+
+            // Three-dot menu
+            const menuButton =
+                document.createElement("button");
+
+            menuButton.className = "menu-button";
+            menuButton.textContent = "⋯";
+            menuButton.title = "Conversation options";
+
+            menuButton.onclick = function(event) {
+
+                event.stopPropagation();
+
+                toggleConversationMenu(
+                    conversation.conversation_id,
+                    menuButton
+                );
+
+            };
+
+
+            // Dropdown menu
+            const dropdown =
+                document.createElement("div");
+
+            dropdown.className = "conversation-dropdown";
+
+            dropdown.innerHTML = `
+                <button class="rename-option">
+                    ✏️ Rename
+                </button>
+
+                <button class="delete-option">
+                    🗑️ Delete
+                </button>
+            `;
+
+
+            dropdown.querySelector(".rename-option")
+                .onclick = function(event) {
+
+                    event.stopPropagation();
+
+                    closeAllMenus();
+
+                    openRenameModal(
+                        conversation.conversation_id,
+                        conversation.conversation_title
+                    );
+
+                };
+
+
+            dropdown.querySelector(".delete-option")
+                .onclick = function(event) {
+
+                    event.stopPropagation();
+
+                    closeAllMenus();
+
+                    openDeleteModal(
+                        conversation.conversation_id
+                    );
+
+                };
+
+
+            conversationItem.appendChild(titleButton);
+            conversationItem.appendChild(menuButton);
+            conversationItem.appendChild(dropdown);
+
+            historyContainer.appendChild(conversationItem);
+
+        });
+
+    } catch (error) {
+
+        console.error("History loading error:", error);
+
+        historyContainer.innerHTML =
+            '<p class="history-empty">Unable to load history.</p>';
+
+    }
+
+}
+
+
+// ======================================
+// THREE-DOT MENU
+// ======================================
+
+function toggleConversationMenu(conversationId, button) {
+
+    const dropdown =
+        button.parentElement.querySelector(
+            ".conversation-dropdown"
+        );
+
+    const isAlreadyOpen =
+        dropdown.classList.contains("show");
+
+    closeAllMenus();
+
+    if (!isAlreadyOpen) {
+
+        dropdown.classList.add("show");
+
+    }
+
+}
+
+
+function closeAllMenus() {
+
+    document.querySelectorAll(".conversation-dropdown")
+        .forEach(menu => {
+
+            menu.classList.remove("show");
+
+        });
+
+}
+
+
+// ======================================
+// OPEN RENAME MODAL
+// ======================================
+
+function openRenameModal(conversationId, currentTitle) {
+
+    selectedConversationId = conversationId;
+
+    modalAction = "rename";
+
+    document.getElementById("modal-title").textContent =
+        "Rename Conversation";
+
+    document.getElementById("modal-description").textContent =
+        "Enter a new conversation title.";
+
+    const modalInput =
+        document.getElementById("modal-input");
+
+    modalInput.style.display = "block";
+
+    modalInput.value = currentTitle || "";
+
+    document.getElementById("modal-confirm-btn")
+        .textContent = "Save";
+
+    document.getElementById("action-modal")
+        .classList.add("show");
+
+    modalInput.focus();
+
+}
+
+
+// ======================================
+// OPEN DELETE MODAL
+// ======================================
+
+function openDeleteModal(conversationId) {
+
+    selectedConversationId = conversationId;
+
+    modalAction = "delete";
+
+    document.getElementById("modal-title").textContent =
+        "Delete Conversation";
+
+    document.getElementById("modal-description").textContent =
+        "Are you sure you want to delete this conversation? This action cannot be undone.";
+
+    document.getElementById("modal-input").style.display =
+        "none";
+
+    document.getElementById("modal-confirm-btn")
+        .textContent = "Delete";
+
+    document.getElementById("action-modal")
+        .classList.add("show");
+
+}
+
+
+// ======================================
+// CLOSE MODAL
+// ======================================
+
+function closeModal() {
+
+    document.getElementById("action-modal")
+        .classList.remove("show");
+
+    document.getElementById("modal-input").style.display =
+        "block";
+
+    selectedConversationId = null;
+
+    modalAction = null;
+
+}
+
+
+// ======================================
+// RENAME / DELETE ACTION
+// ======================================
+
+async function confirmModalAction() {
+
+    if (!selectedConversationId || !modalAction) {
+
+        return;
+
+    }
+
+    const actionBeingPerformed = modalAction;
+
+    const conversationId = selectedConversationId;
+
+    const confirmButton =
+        document.getElementById("modal-confirm-btn");
+
+    confirmButton.disabled = true;
+
+    confirmButton.textContent = "Please wait...";
+
+    try {
+
+        // RENAME
+        if (actionBeingPerformed === "rename") {
+
+            const newTitle =
+                document.getElementById("modal-input")
+                    .value.trim();
+
+            if (!newTitle) {
+
+                alert("Conversation title cannot be empty.");
+
+                return;
+
+            }
+
+            const response = await fetch(
+                `/rename-conversation/${conversationId}`,
+                {
+
+                    method: "POST",
+
+                    headers: {
+
+                        "Content-Type": "application/json"
+
+                    },
+
+                    body: JSON.stringify({
+
+                        title: newTitle
+
+                    })
+
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+
+                throw new Error(
+                    data.error || "Unable to rename conversation."
+                );
+
+            }
+
+            closeModal();
+
+            await loadConversations();
+
+        }
+
+
+        // DELETE
+        else if (actionBeingPerformed === "delete") {
+
+            const response = await fetch(
+                `/delete-conversation/${conversationId}`,
+                {
+
+                    method: "DELETE"
+
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+
+                throw new Error(
+                    data.error || "Unable to delete conversation."
+                );
+
+            }
+
+            if (
+                Number(currentConversationId) ===
+                Number(conversationId)
+            ) {
+
+                currentConversationId = null;
+
+                showWelcomeMessage();
+
+            }
+
+            closeModal();
+
+            await loadConversations();
+
+        }
+
+    } catch (error) {
+
+        alert(error.message);
+
+    } finally {
+
+        confirmButton.disabled = false;
+
+        confirmButton.textContent =
+            actionBeingPerformed === "delete" ? "Delete" : "Save";
+
+    }
+
+}
+
+
+// ======================================
+// OPEN EXISTING CONVERSATION
+// ======================================
+
+async function openConversation(conversationId) {
+
+    const chatMessages =
+        document.getElementById("chat-messages");
+
+    currentConversationId = conversationId;
+
+    chatMessages.innerHTML =
+        "<p>Loading conversation...</p>";
+
+    await loadConversations();
+
+    try {
+
+        const response = await fetch(
+            `/conversation/${conversationId}`
+        );
+
+        if (!response.ok) {
+
+            throw new Error("Unable to load conversation.");
+
+        }
+
+        const messages = await response.json();
+
+        chatMessages.innerHTML = "";
+
+        messages.forEach(message => {
+
+            const element = createMessageElement(
+                message.role,
+                message.content,
+                message.image_url
+            );
+
+            chatMessages.appendChild(element);
+
+        });
+
+        chatMessages.scrollTop =
+            chatMessages.scrollHeight;
+
+    } catch (error) {
+
+        chatMessages.textContent =
+            "Unable to load conversation.";
+
+        console.error(error);
+
+    }
+
+}
+
+
+// ======================================
+// SEND MESSAGE TO AI
+// ======================================
+
+async function sendMessage() {
+
+    const input = document.getElementById("user-input");
+
+    const sendButton =
+        document.getElementById("send-btn");
+
+    const imageInput =
+        document.getElementById("image-input");
+
+    const message = input.value.trim();
+
+    const selectedImage = imageInput.files[0] || null;
+
+    if ((!message && !selectedImage) || sendButton.disabled) {
+
+        return;
+
+    }
+
+    const chatMessages =
+        document.getElementById("chat-messages");
+
+    const welcome =
+        chatMessages.querySelector(".welcome-message");
+
+    if (welcome) {
+
+        welcome.remove();
+
+    }
+
+
+    // Create temporary image preview URL
+    let temporaryImageUrl = null;
+
+    if (selectedImage) {
+
+        temporaryImageUrl =
+            URL.createObjectURL(selectedImage);
+
+    }
+
+
+    // Display user message
+    const userElement = createMessageElement(
+        "user",
+        message || "Please describe and analyze this image.",
+        temporaryImageUrl
+    );
+
+    chatMessages.appendChild(userElement);
+
+
+    // Clear input and disable send button
+    input.value = "";
+
+    sendButton.disabled = true;
+
+    sendButton.textContent = "Thinking...";
+
+
+    // Loading message
+    const loadingElement =
+        document.createElement("div");
+
+    loadingElement.className = "ai-message";
+
+    loadingElement.textContent = "AI is thinking...";
+
+    chatMessages.appendChild(loadingElement);
+
+    chatMessages.scrollTop =
+        chatMessages.scrollHeight;
+
+
+    try {
+
+        const formData = new FormData();
+
+        formData.append(
+            "message",
+            message || "Please describe and analyze this image."
+        );
+
+        if (currentConversationId !== null) {
+
+            formData.append(
+                "conversation_id",
+                currentConversationId
+            );
+
+        }
+
+        if (selectedImage) {
+
+            formData.append("image", selectedImage);
+
+        }
+
+
+        const response = await fetch("/chat", {
+
+            method: "POST",
+
+            body: formData
+
+        });
+
+
+        const data = await response.json();
+
+        loadingElement.remove();
+
+        if (!response.ok) {
+
+            throw new Error(
+                data.error || "Something went wrong."
+            );
+
+        }
+
+
+        currentConversationId = data.conversation_id;
+
+
+        // Replace temporary image URL with saved image URL
+        if (selectedImage && data.image_url) {
+
+            const uploadedImage =
+                userElement.querySelector(".user-message-image");
+
+            if (uploadedImage) {
+
+                uploadedImage.src = data.image_url;
+
+            }
+
+        }
+
+
+        // Display AI response
+        const aiElement = createMessageElement(
+            "assistant",
+            data.response
+        );
+
+        chatMessages.appendChild(aiElement);
+
+
+        // Refresh conversation history
+        await loadConversations();
+
+    } catch (error) {
+
+        loadingElement.textContent =
+            "Error: " + error.message;
+
+        console.error("Chat error:", error);
+
+    } finally {
+
+        // Revoke temporary image URL
+        if (temporaryImageUrl) {
+
+            URL.revokeObjectURL(temporaryImageUrl);
+
+        }
+
+        clearSelectedImage();
+
+        sendButton.disabled = false;
+
+        sendButton.textContent = "Send";
+
+        chatMessages.scrollTop =
+            chatMessages.scrollHeight;
+
+    }
+
+}
+
+
+// ======================================
+// NEW CHAT
+// ======================================
+
+function newChat() {
+
+    currentConversationId = null;
+
+    showWelcomeMessage();
+
+    document.getElementById("user-input").value = "";
+
+    clearSelectedImage();
+
+    closeAllMenus();
+
+    loadConversations();
+
+}
+
+
+// ======================================
+// IMAGE ATTACHMENT
+// ======================================
+
+const imageInput =
+    document.getElementById("image-input");
+
+const attachImageButton =
+    document.getElementById("attach-image-btn");
+
+const imagePreviewContainer =
+    document.getElementById("image-preview-container");
+
+const imagePreview =
+    document.getElementById("image-preview");
+
+const imageFileName =
+    document.getElementById("image-file-name");
+
+const removeImageButton =
+    document.getElementById("remove-image-btn");
+
+
+// Open image selection window
+attachImageButton.addEventListener("click", function() {
+
+    imageInput.click();
+
+});
+
+
+// Handle selected image
+imageInput.addEventListener("change", function() {
+
+    const file = imageInput.files[0];
+
+    if (!file) {
+
+        clearSelectedImage();
+
+        return;
+
+    }
+
+    const allowedTypes = [
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/gif"
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+
+        alert("Please select a JPG, PNG, WEBP or GIF image.");
+
+        clearSelectedImage();
+
+        return;
+
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+
+        alert("Image size cannot exceed 10 MB.");
+
+        clearSelectedImage();
+
+        return;
+
+    }
+
+    if (imagePreview.src.startsWith("blob:")) {
+
+        URL.revokeObjectURL(imagePreview.src);
+
+    }
+
+    imagePreview.src = URL.createObjectURL(file);
+
+    imageFileName.textContent = file.name;
+
+    imagePreviewContainer.style.display = "flex";
+
+});
+
+
+// Clear selected image
+function clearSelectedImage() {
+
+    if (imagePreview.src.startsWith("blob:")) {
+
+        URL.revokeObjectURL(imagePreview.src);
+
+    }
+
+    imageInput.value = "";
+
+    imagePreview.src = "";
+
+    imageFileName.textContent = "";
+
+    imagePreviewContainer.style.display = "none";
+
+}
+
+
+// Remove image button
+removeImageButton.addEventListener(
+    "click",
+    clearSelectedImage
+);
+
+
+// ======================================
+// ENTER KEY TO SEND
+// ======================================
+
+document.getElementById("user-input")
+    .addEventListener("keydown", function(event) {
+
+        if (event.key === "Enter") {
+
+            sendMessage();
+
+        }
+
+    });
+
+
+// ======================================
+// CLOSE MODAL WHEN CLICKING OUTSIDE
+// ======================================
+
+document.getElementById("action-modal")
+    .addEventListener("click", function(event) {
+
+        if (event.target === this) {
+
+            closeModal();
+
+        }
+
+    });
+
+
+// ======================================
+// INITIALIZE APPLICATION
+// ======================================
+
+document.addEventListener(
+    "DOMContentLoaded",
+    loadConversations
+);
+
+</script>
+
+</body>
+</html>
